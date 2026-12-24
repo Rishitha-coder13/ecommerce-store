@@ -1,10 +1,9 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import ProductCard from "../components/ProductCard";
 
 function Home() {
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -18,23 +17,18 @@ function Home() {
         setLoading(true);
         setError("");
 
-        const [productResponse, categoryResponse] =
-          await Promise.all([
-            fetch("https://fakestoreapi.com/products"),
-            fetch("https://fakestoreapi.com/products/categories"),
-          ]);
+        const response = await fetch(
+          "https://fakestoreapi.com/products"
+        );
 
-        if (!productResponse.ok || !categoryResponse.ok) {
-          throw new Error("Failed to load products.");
+        if (!response.ok) {
+          throw new Error("Unable to fetch products.");
         }
 
-        const productData = await productResponse.json();
-        const categoryData = await categoryResponse.json();
-
-        setProducts(productData);
-        setCategories(categoryData);
+        const data = await response.json();
+        setProducts(data);
       } catch (err) {
-        setError(err.message);
+        setError(err.message || "Something went wrong.");
       } finally {
         setLoading(false);
       }
@@ -43,46 +37,47 @@ function Home() {
     fetchProducts();
   }, []);
 
-  let filteredProducts = products.filter((product) => {
-    const matchesSearch = product.title
-      .toLowerCase()
-      .includes(search.toLowerCase());
+  const categories = [
+    ...new Set(products.map((product) => product.category)),
+  ];
 
-    const matchesCategory =
-      category === "all" || product.category === category;
+  const filteredProducts = useMemo(() => {
+    let result = products.filter((product) => {
+      const searchText = search.toLowerCase();
 
-    return matchesSearch && matchesCategory;
-  });
+      const matchesSearch =
+        product.title.toLowerCase().includes(searchText) ||
+        product.description.toLowerCase().includes(searchText) ||
+        product.category.toLowerCase().includes(searchText);
 
-  if (sort === "low") {
-    filteredProducts.sort((a, b) => a.price - b.price);
-  } else if (sort === "high") {
-    filteredProducts.sort((a, b) => b.price - a.price);
-  } else if (sort === "rating") {
-    filteredProducts.sort(
-      (a, b) => b.rating.rate - a.rating.rate
-    );
-  }
+      const matchesCategory =
+        category === "all" || product.category === category;
 
-  if (loading) {
-    return <h2 className="message">Loading products...</h2>;
-  }
+      return matchesSearch && matchesCategory;
+    });
 
-  if (error) {
-    return <h2 className="message">Error: {error}</h2>;
-  }
+    if (sort === "low") {
+      result.sort((a, b) => a.price - b.price);
+    } else if (sort === "high") {
+      result.sort((a, b) => b.price - a.price);
+    } else if (sort === "rating") {
+      result.sort((a, b) => b.rating.rate - a.rating.rate);
+    }
+
+    return result;
+  }, [products, search, category, sort]);
 
   return (
-    <div className="home-page">
+    <div className="home">
       <section className="hero">
         <h1>Welcome to ShopEasy</h1>
-        <p>Discover amazing products at great prices.</p>
+        <p>Find your favourite products at great prices.</p>
       </section>
 
       <section className="products-section">
         <h2>Our Products</h2>
 
-        <div className="filters">
+        <div className="filter-container">
           <input
             type="text"
             placeholder="Search products..."
@@ -107,22 +102,35 @@ function Home() {
             value={sort}
             onChange={(e) => setSort(e.target.value)}
           >
-            <option value="default">Default Sorting</option>
+            <option value="default">Sort By</option>
             <option value="low">Price: Low to High</option>
             <option value="high">Price: High to Low</option>
             <option value="rating">Highest Rating</option>
           </select>
         </div>
 
-        <div className="product-grid">
-          {filteredProducts.length > 0 ? (
-            filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))
-          ) : (
-            <p>No products found.</p>
-          )}
-        </div>
+        {loading && <p>Loading products...</p>}
+
+        {error && <p className="error">{error}</p>}
+
+        {!loading && !error && (
+          <>
+            <p>{filteredProducts.length} products found</p>
+
+            <div className="product-grid">
+              {filteredProducts.length > 0 ? (
+                filteredProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                  />
+                ))
+              ) : (
+                <p>No products found. Try another search.</p>
+              )}
+            </div>
+          </>
+        )}
       </section>
     </div>
   );
